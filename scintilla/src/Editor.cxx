@@ -2530,12 +2530,14 @@ void Editor::DelCharBack(bool allowLineStartDeletion) {
 					deletedBefore += deletionRange.second;
 				}
 				std::sort(caretPositions.begin(), caretPositions.end());
+				InvalidateWholeSelection();
 				sel.Clear();
 				sel.SetSelection(SelectionRange(caretPositions.front()));
 				for (size_t i = 1; i < caretPositions.size(); i++) {
 					sel.AddSelectionWithoutTrim(SelectionRange(caretPositions[i]));
 				}
 				sel.RemoveDuplicates();
+				InvalidateWholeSelection();
 				ContainerNeedsUpdate(Update::Selection);
 				ShowCaretAtCurrentPosition();
 				return;
