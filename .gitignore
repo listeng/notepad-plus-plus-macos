@@ -15,6 +15,7 @@ downloads/*.dmg
 
 # Temporary working files
 tmp/
+.npp-md-preview.html
 
 # macOS
 .DS_Store
