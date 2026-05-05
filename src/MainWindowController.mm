@@ -3201,8 +3201,8 @@ static void removeMacroFromShortcutsXML(NSString *name) {
 // field (Find dialog, side-panel filter, etc.), AppKit's responder routing
 // delivers Cmd+V to the field directly and these methods are never invoked,
 // so those paths are unaffected.
-- (void)cut:(id)sender   { [[[self currentEditor] scintillaView] message:SCI_CUT];   }
-- (void)copy:(id)sender  { [[[self currentEditor] scintillaView] message:SCI_COPY];  }
+- (void)cut:(id)sender { [[[self currentEditor] scintillaView] message:SCI_CUTALLOWLINE]; }
+- (void)copy:(id)sender { [[[self currentEditor] scintillaView] message:SCI_COPYALLOWLINE]; }
 - (void)paste:(id)sender { [[[self currentEditor] scintillaView] message:SCI_PASTE]; }
 - (void)undo:(id)sender  { [[[self currentEditor] scintillaView] message:SCI_UNDO];  }
 - (void)redo:(id)sender  { [[[self currentEditor] scintillaView] message:SCI_REDO];  }
@@ -4432,6 +4432,7 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
     if (action == @selector(saveCurrentMacro:))     return ed && !recording && ed.macroActions.count > 0;
     if (action == @selector(runSavedMacro:))        return ed && !recording;
     if (action == @selector(trimTrailingSpaceAndSave:)) return _tabManager.allEditors.count > 0;
+    if (action == @selector(cut:) || action == @selector(copy:)) return ed != nil;
 
     // Scroll sync — disabled when no split view is active
     BOOL hasSplitView = (_subTabManagerV.allEditors.count > 0 || _subTabManagerH.allEditors.count > 0);
