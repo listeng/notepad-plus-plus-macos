@@ -528,8 +528,14 @@ static _FTPanelButton *_panelBtn(NSString *iconName, NSString *tip, id target, S
     id item = [_outlineView itemAtRow:_outlineView.clickedRow];
     if (!item) return;
     _FTItem *ft = (_FTItem *)item;
-    if (!ft.isDirectory && _delegate)
+    if (ft.isDirectory) {
+        if ([_outlineView isItemExpanded:ft])
+            [_outlineView collapseItem:ft];
+        else
+            [_outlineView expandItem:ft];
+    } else if (_delegate) {
         [_delegate folderTreePanel:self openFileAtURL:ft.url];
+    }
 }
 
 - (void)_itemExpandedOrCollapsed:(NSNotification *)note {
