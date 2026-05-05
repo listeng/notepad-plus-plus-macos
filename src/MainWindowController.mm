@@ -331,12 +331,12 @@ void writeConfigXML(void) {
     NSInteger padL     = [ud integerForKey:kPrefPaddingLeft];
     NSInteger padR     = [ud integerForKey:kPrefPaddingRight];
     BOOL panelKeep     = [ud boolForKey:kPrefPanelKeepState];
+    NSInteger folderWSSide = [ud integerForKey:kPrefFolderWorkspacePanelSide];
     NSInteger foldStyle = [ud integerForKey:kPrefFoldStyle];
     BOOL dynLineNum    = [ud boolForKey:kPrefLineNumDynWidth];
     NSInteger inSelThr = [ud integerForKey:kPrefInSelThreshold];
     NSInteger darkMode = [ud integerForKey:kPrefDarkMode];
     BOOL spellCheck    = [ud boolForKey:kPrefSpellCheck];
-
     // Fold style names matching Windows: box, circle, arrow, simple, none
     NSArray *foldNames = @[@"box", @"circle", @"arrow", @"simple", @"none"];
     NSString *foldStr  = (foldStyle >= 0 && foldStyle < (NSInteger)foldNames.count)
@@ -448,8 +448,10 @@ void writeConfigXML(void) {
     BOOL funcListXML = [ud boolForKey:kPrefFuncListUseXML];
     [xml appendFormat:@"        <GUIConfig name=\"MISC\" muteSounds=\"%@\" "
      @"disableTextDragDrop=\"%@\" spellCheck=\"%@\" "
-     @"panelKeepState=\"%@\" funcListUseXML=\"%@\" />\n",
-     _yn(muteSounds), _yn(disableDrag), _yn(spellCheck), _yn(panelKeep), _yn(funcListXML)];
+     @"panelKeepState=\"%@\" folderWorkspacePanelSide=\"%@\" "
+     @"funcListUseXML=\"%@\" />\n",
+     _yn(muteSounds), _yn(disableDrag), _yn(spellCheck), _yn(panelKeep),
+     folderWSSide == 0 ? @"left" : @"right", _yn(funcListXML)];
 
     // ScintillaPrimaryView
     [xml appendFormat:@"        <GUIConfig name=\"ScintillaPrimaryView\" "
@@ -634,6 +636,9 @@ void readConfigXML(void) {
                 [ud setBool:_ynBool(v) forKey:kPrefSpellCheck];
             if ((v = [el attributeForName:@"panelKeepState"].stringValue))
                 [ud setBool:_ynBool(v) forKey:kPrefPanelKeepState];
+            if ((v = [el attributeForName:@"folderWorkspacePanelSide"].stringValue))
+                [ud setInteger:[v.lowercaseString isEqualToString:@"left"] ? 0 : 1
+                        forKey:kPrefFolderWorkspacePanelSide];
             if ((v = [el attributeForName:@"funcListUseXML"].stringValue))
                 [ud setBool:_ynBool(v) forKey:kPrefFuncListUseXML];
         }
@@ -1420,8 +1425,9 @@ static NSDictionary<NSString *, NSArray *> *toolbarGroupMap(void) {
     NSLayoutConstraint *_findPanelHeightConstraint;
     NSTimer          *_autoSaveTimer;
 
-    // Side panel host
+    // Side panel hosts: Folder as Workspace can live on the left; all other panels stay right.
     NSSplitView       *_editorSplitView;
+    SidePanelHost     *_leftSidePanelHost;
     SidePanelHost     *_sidePanelHost;
     // Maps content-view → original (English) title key passed to
     // _setPanelVisible:title:show:YES. Lets NPPLocalizationChanged
@@ -2264,7 +2270,7 @@ static BOOL groupHasTrailingSep(NSString *ident) {
     _tbDocMap.toggledOn      = _docMapPanel && [_sidePanelHost hasPanel:_docMapPanel];
     _tbDocList.toggledOn     = _docListPanel && [_sidePanelHost hasPanel:_docListPanel];
     _tbFuncList.toggledOn    = _funcListPanel && [_sidePanelHost hasPanel:(NSView *)_funcListPanel];
-    _tbFileBrowser.toggledOn = _folderTreePanel && [_sidePanelHost hasPanel:_folderTreePanel];
+    _tbFileBrowser.toggledOn = _folderTreePanel && [self _isPanelVisibleInAnyHost:_folderTreePanel];
     [_tbDocMap setNeedsDisplay:YES];
     [_tbDocList setNeedsDisplay:YES];
     [_tbFuncList setNeedsDisplay:YES];
@@ -2530,7 +2536,11 @@ static BOOL groupHasTrailingSep(NSString *ident) {
         addObserver:self selector:@selector(_refreshOpenPanelTitles)
                name:NPPLocalizationChanged object:nil];
 
-    // ── Horizontal (left/right) split: views | side panels ────────────────────
+    // ── Horizontal split: optional left Folder Workspace | views | right panels ──
+    _leftSidePanelHost = [[SidePanelHost alloc] init];
+    _leftSidePanelHost.translatesAutoresizingMaskIntoConstraints = NO;
+    _leftSidePanelHost.delegate = self;
+
     _sidePanelHost = [[SidePanelHost alloc] init];
     _sidePanelHost.translatesAutoresizingMaskIntoConstraints = NO;
     _sidePanelHost.delegate = self;  // receive PanelFrame close callbacks
@@ -2540,11 +2550,11 @@ static BOOL groupHasTrailingSep(NSString *ident) {
     _editorSplitView.dividerStyle = NSSplitViewDividerStyleThin;
     _editorSplitView.delegate = self;
     _editorSplitView.translatesAutoresizingMaskIntoConstraints = NO;
+    [_editorSplitView addSubview:_leftSidePanelHost];
     [_editorSplitView addSubview:_hSplitView];
     [_editorSplitView addSubview:_sidePanelHost];
 
     [_hSplitView.widthAnchor constraintGreaterThanOrEqualToConstant:200].active = YES;
-    [_sidePanelHost.widthAnchor constraintGreaterThanOrEqualToConstant:150].active = YES;
 
     // Search results panel (bottom of main window, collapsible)
     _searchResultsPanel = [[SearchResultsPanel alloc] init];
@@ -2595,7 +2605,8 @@ static BOOL groupHasTrailingSep(NSString *ident) {
     dispatch_async(dispatch_get_main_queue(), ^{
         [self->_vSplitView   setPosition:MAX(NSWidth(self->_vSplitView.frame),   9999) ofDividerAtIndex:0];
         [self->_hSplitView   setPosition:MAX(NSHeight(self->_hSplitView.frame),  9999) ofDividerAtIndex:0];
-        [self->_editorSplitView setPosition:MAX(NSWidth(self->_editorSplitView.frame), 9999) ofDividerAtIndex:0];
+        [self _collapseSidePanelHost:self->_leftSidePanelHost];
+        [self _collapseSidePanelHost:self->_sidePanelHost];
         // Collapse search results panel initially
         [self->_searchSplitView setPosition:NSHeight(self->_searchSplitView.frame) ofDividerAtIndex:0];
         [self _refreshToolbarStates];
@@ -3783,9 +3794,84 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
 
 #pragma mark - Side panel show/hide
 
+- (BOOL)_folderWorkspaceShouldBeLeft {
+    return [[NSUserDefaults standardUserDefaults] integerForKey:kPrefFolderWorkspacePanelSide] == 0;
+}
+
+- (SidePanelHost *)_targetHostForPanel:(NSView *)panel {
+    return (panel == _folderTreePanel && [self _folderWorkspaceShouldBeLeft])
+        ? _leftSidePanelHost
+        : _sidePanelHost;
+}
+
+- (SidePanelHost *)_hostContainingPanel:(NSView *)panel {
+    if (panel && [_leftSidePanelHost hasPanel:panel]) return _leftSidePanelHost;
+    if (panel && [_sidePanelHost hasPanel:panel]) return _sidePanelHost;
+    return nil;
+}
+
+- (BOOL)_isPanelVisibleInAnyHost:(NSView *)panel {
+    return [self _hostContainingPanel:panel] != nil;
+}
+
+- (NSInteger)_dividerIndexForHost:(SidePanelHost *)host {
+    return (host == _leftSidePanelHost) ? 0 : 1;
+}
+
+- (void)_collapseSidePanelHost:(SidePanelHost *)host {
+    if (!host) return;
+    [_editorSplitView layoutSubtreeIfNeeded];
+    CGFloat w = NSWidth(_editorSplitView.frame);
+    CGFloat pos = (host == _leftSidePanelHost) ? 0 : w;
+    [_editorSplitView setPosition:pos ofDividerAtIndex:[self _dividerIndexForHost:host]];
+    [_editorSplitView layoutSubtreeIfNeeded];
+}
+
+- (void)_showSidePanelHost:(SidePanelHost *)host width:(CGFloat)panelWidth {
+    if (!host) return;
+    SidePanelHost *otherHost = (host == _leftSidePanelHost) ? _sidePanelHost : _leftSidePanelHost;
+    if (otherHost && !otherHost.hasVisiblePanels)
+        [self _collapseSidePanelHost:otherHost];
+
+    [_editorSplitView layoutSubtreeIfNeeded];
+    CGFloat w = NSWidth(_editorSplitView.bounds);
+    if (w <= 0) return;
+
+    CGFloat leftWidth = (host == _leftSidePanelHost) ? panelWidth : NSWidth(_leftSidePanelHost.frame);
+    CGFloat rightWidth = (host == _sidePanelHost) ? panelWidth : NSWidth(_sidePanelHost.frame);
+    if (!_leftSidePanelHost.hasVisiblePanels) leftWidth = 0;
+    if (!_sidePanelHost.hasVisiblePanels) rightWidth = 0;
+
+    leftWidth = MIN(MAX(leftWidth, _leftSidePanelHost.hasVisiblePanels ? 150 : 0),
+                    MAX(0, w - 200 - (_sidePanelHost.hasVisiblePanels ? 150 : 0)));
+    rightWidth = MIN(MAX(rightWidth, _sidePanelHost.hasVisiblePanels ? 150 : 0),
+                     MAX(0, w - 200 - leftWidth));
+
+    [_editorSplitView setPosition:leftWidth ofDividerAtIndex:0];
+    [_editorSplitView setPosition:w - rightWidth ofDividerAtIndex:1];
+    [_editorSplitView layoutSubtreeIfNeeded];
+}
+
+- (void)_applyFolderWorkspaceSidePreferencePreservingWidth:(BOOL)preserveWidth {
+    if (!_folderTreePanel) return;
+    SidePanelHost *currentHost = [self _hostContainingPanel:_folderTreePanel];
+    SidePanelHost *targetHost = [self _targetHostForPanel:_folderTreePanel];
+    if (!currentHost || currentHost == targetHost) return;
+
+    CGFloat panelWidth = NSWidth(currentHost.frame);
+    NSString *titleKey = [_panelTitleKeys objectForKey:_folderTreePanel] ?: @"Folder as Workspace";
+    NSString *localized = [[NppLocalizer shared] translate:titleKey];
+    [currentHost hidePanel:_folderTreePanel];
+    if (!currentHost.hasVisiblePanels) [self _collapseSidePanelHost:currentHost];
+    [targetHost showPanel:_folderTreePanel withTitle:localized];
+    [self _showSidePanelHost:targetHost width:(preserveWidth && panelWidth > 0) ? panelWidth : 280];
+}
+
 - (void)_setPanelVisible:(NSView *)panel title:(NSString *)title show:(BOOL)show {
     if (!panel) return;
     if (show) {
+        if (panel == _folderTreePanel)
+            [self _applyFolderWorkspaceSidePreferencePreservingWidth:YES];
         // Remember the English key so NPPLocalizationChanged can refresh
         // the PanelFrame's label without each panel implementing its own
         // observer. `title` at call sites is the English string literal
@@ -3796,11 +3882,14 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
         NSString *key = title ?: @"";
         [_panelTitleKeys setObject:key forKey:panel];
         NSString *localized = [[NppLocalizer shared] translate:key];
-        [_sidePanelHost showPanel:panel withTitle:localized];
-        if ([_editorSplitView isSubviewCollapsed:_sidePanelHost]) {
-            CGFloat w = NSWidth(_editorSplitView.frame);
-            [_editorSplitView setPosition:MAX(200, w - 280) ofDividerAtIndex:0];
+        SidePanelHost *host = [self _targetHostForPanel:panel];
+        SidePanelHost *otherHost = (host == _leftSidePanelHost) ? _sidePanelHost : _leftSidePanelHost;
+        if ([otherHost hasPanel:panel]) {
+            [otherHost hidePanel:panel];
+            if (!otherHost.hasVisiblePanels) [self _collapseSidePanelHost:otherHost];
         }
+        [host showPanel:panel withTitle:localized];
+        [self _showSidePanelHost:host width:MAX(280, NSWidth(host.frame))];
     } else {
         // Informal selector: any panel that needs to flush state (e.g.
         // ProjectPanel saving dirty workspaces) implements -panelWillClose.
@@ -3808,11 +3897,11 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
         // toggle-off, plugin NPPM_DMM_HIDEPANEL).
         if ([panel respondsToSelector:@selector(panelWillClose)])
             [(id)panel performSelector:@selector(panelWillClose)];
-        [_sidePanelHost hidePanel:panel];
+        SidePanelHost *host = [self _hostContainingPanel:panel] ?: [self _targetHostForPanel:panel];
+        [host hidePanel:panel];
         [_panelTitleKeys removeObjectForKey:panel];
-        if (!_sidePanelHost.hasVisiblePanels)
-            [_editorSplitView setPosition:NSWidth(_editorSplitView.frame)
-                         ofDividerAtIndex:0];
+        if (!host.hasVisiblePanels)
+            [self _collapseSidePanelHost:host];
     }
     [self _refreshToolbarStates];
 }
@@ -3830,7 +3919,7 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
         NSString *key = [_panelTitleKeys objectForKey:p];
         if (!key) continue;
         NSString *localized = [[NppLocalizer shared] translate:key];
-        [_sidePanelHost showPanel:p withTitle:localized];
+        [[self _hostContainingPanel:p] showPanel:p withTitle:localized];
     }
 }
 
@@ -3854,7 +3943,7 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
 
 - (BOOL)isPluginPanelShown:(NSView *)panel {
     if (!panel || !_sidePanelHost) return NO;
-    return [_sidePanelHost hasPanel:panel];
+    return [self _isPanelVisibleInAnyHost:panel];
 }
 
 // ── SidePanelHostDelegate ─────────────────────────────────────────────────
@@ -3875,11 +3964,9 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
 // an otherwise-empty pane.
 - (void)sidePanelHostDidChangePanelLayout:(SidePanelHost *)host {
     if (!host.hasVisiblePanels) {
-        [_editorSplitView setPosition:NSWidth(_editorSplitView.frame)
-                     ofDividerAtIndex:0];
-    } else if ([_editorSplitView isSubviewCollapsed:_sidePanelHost]) {
-        CGFloat w = NSWidth(_editorSplitView.frame);
-        [_editorSplitView setPosition:MAX(200, w - 280) ofDividerAtIndex:0];
+        [self _collapseSidePanelHost:host];
+    } else if ([_editorSplitView isSubviewCollapsed:host]) {
+        [self _showSidePanelHost:host width:280];
     }
     [self _refreshToolbarStates];
 }
@@ -3962,7 +4049,7 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
         ftp.delegate = self;
         _folderTreePanel = ftp;
     }
-    BOOL open = [_sidePanelHost hasPanel:_folderTreePanel];
+    BOOL open = [self _isPanelVisibleInAnyHost:_folderTreePanel];
     if (!open) {
         NSString *path = [self currentEditor].filePath;
         [(FolderTreePanel *)_folderTreePanel setActiveFileURL:
@@ -5959,7 +6046,7 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
 #pragma mark - NSSplitViewDelegate
 
 - (BOOL)splitView:(NSSplitView *)sv canCollapseSubview:(NSView *)sub {
-    if (sv == _editorSplitView) return sub == _sidePanelHost;
+    if (sv == _editorSplitView) return sub == _leftSidePanelHost || sub == _sidePanelHost;
     if (sv == _hSplitView)      return sub == _subEditorContainerH;
     if (sv == _vSplitView)      return sub == _subEditorContainerV;
     if (sv == _searchSplitView) return sub == _searchResultsPanel;
@@ -5971,6 +6058,8 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
 // NSSplitView divider when trying to resize the window from its right edge.
 - (BOOL)splitView:(NSSplitView *)sv shouldHideDividerAtIndex:(NSInteger)idx {
     if (sv == _editorSplitView && idx == 0)
+        return [sv isSubviewCollapsed:_leftSidePanelHost];
+    if (sv == _editorSplitView && idx == 1)
         return [sv isSubviewCollapsed:_sidePanelHost];
     if (sv == _hSplitView && idx == 0)
         return [sv isSubviewCollapsed:_subEditorContainerH];
@@ -5981,12 +6070,21 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
 
 - (CGFloat)splitView:(NSSplitView *)sv constrainMinCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)i {
     if (sv == _hSplitView || sv == _vSplitView) return p + 100;
-    if (sv == _editorSplitView) return p + 200;
+    if (sv == _editorSplitView && i == 0)
+        return _leftSidePanelHost.hasVisiblePanels ? 150 : 0;
+    if (sv == _editorSplitView && i == 1)
+        return MAX(NSMaxX(_leftSidePanelHost.frame), _leftSidePanelHost.hasVisiblePanels ? 150 : 0) + 200;
     return p + 200;
 }
 
 - (CGFloat)splitView:(NSSplitView *)sv constrainMaxCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)i {
     if (sv == _hSplitView || sv == _vSplitView) return p - 100;
+    CGFloat w = NSWidth(sv.bounds);
+    if (sv == _editorSplitView && i == 0)
+        return MIN(NSMinX(_sidePanelHost.frame) > 0 ? NSMinX(_sidePanelHost.frame) : w,
+                   w - (_sidePanelHost.hasVisiblePanels ? 150 : 0)) - 200;
+    if (sv == _editorSplitView && i == 1)
+        return w - (_sidePanelHost.hasVisiblePanels ? 150 : 0);
     return p - 150;   // panel at least 150pt when visible
 }
 
@@ -6129,7 +6227,7 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
         [_funcListPanel loadEditor:editor];
     if (_docMapPanel && [_sidePanelHost hasPanel:_docMapPanel])
         [_docMapPanel setTrackedEditor:editor];
-    if (_folderTreePanel && [_sidePanelHost hasPanel:_folderTreePanel]) {
+    if (_folderTreePanel && [self _isPanelVisibleInAnyHost:_folderTreePanel]) {
         NSString *path = editor.filePath;
         [(FolderTreePanel *)_folderTreePanel setActiveFileURL:
             path ? [NSURL fileURLWithPath:path] : [NSURL fileURLWithPath:NSHomeDirectory()]];
@@ -6651,9 +6749,25 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
         _folderTreePanel = ftp;
     }
     // Show the panel, then let user pick the root folder
-    if (![_sidePanelHost hasPanel:_folderTreePanel])
+    if (![self _isPanelVisibleInAnyHost:_folderTreePanel])
         [self _setPanelVisible:_folderTreePanel title:@"Folder as Workspace" show:YES];
     [(FolderTreePanel *)_folderTreePanel chooseRootFolder];
+}
+
+- (void)openFolderAsWorkspaceAtPath:(NSString *)path {
+    if (!path.length) return;
+    BOOL isDir = NO;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isDir] || !isDir)
+        return;
+    if (!_folderTreePanel) {
+        FolderTreePanel *ftp = [[FolderTreePanel alloc] init];
+        ftp.delegate = self;
+        _folderTreePanel = ftp;
+    }
+    if (![self _isPanelVisibleInAnyHost:_folderTreePanel])
+        [self _setPanelVisible:_folderTreePanel title:@"Folder as Workspace" show:YES];
+    [(FolderTreePanel *)_folderTreePanel addRootFolderURL:[NSURL fileURLWithPath:path]];
+    [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"FolderTreePanelVisible"];
 }
 
 - (void)openSelectedFileInNewInstance:(id)sender {
@@ -7705,6 +7819,8 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
     // Status bar visibility
     BOOL showStatus = [[NSUserDefaults standardUserDefaults] boolForKey:kPrefShowStatusBar];
     _statusBar.hidden = !showStatus;
+
+    [self _applyFolderWorkspaceSidePreferencePreservingWidth:YES];
 
     // Title bar (full path vs filename only)
     [self updateTitle];

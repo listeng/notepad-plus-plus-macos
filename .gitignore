@@ -1,6 +1,9 @@
 # Claude Code project data (memory, sessions, settings)
 .claude/
 
+# OMX project data (memory, sessions, settings)
+.omx/
+
 # Build output
 build/
 build-release/

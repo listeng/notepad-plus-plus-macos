@@ -21,6 +21,7 @@
 @interface FolderTreePanel () <NSTextFieldDelegate>
 - (NSMenu *)_contextMenuForRow:(NSInteger)row;
 - (nullable _FTItem *)_expandPathComponents:(NSArray<NSString *> *)components fromRoot:(_FTItem *)root;
+- (void)_addRootURL:(NSURL *)url;
 @end
 
 // ── Custom outline view — right-click delegates to panel ─────────────────────
@@ -345,6 +346,15 @@ static _FTPanelButton *_panelBtn(NSString *iconName, NSString *tip, id target, S
 
 - (void)chooseRootFolder {
     [self _addFolder:nil];
+}
+
+- (void)addRootFolderURL:(NSURL *)url {
+    if (!url) return;
+    NSNumber *isDir = nil;
+    if (![url getResourceValue:&isDir forKey:NSURLIsDirectoryKey error:nil] || !isDir.boolValue)
+        return;
+    [self _addRootURL:url];
+    [self _saveRoots];
 }
 
 // ── Persistence ───────────────────────────────────────────────────────────────

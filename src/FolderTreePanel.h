@@ -23,6 +23,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Opens an NSOpenPanel to add a root folder to the workspace.
 - (void)chooseRootFolder;
 
+/// Add a root folder to the workspace without showing a picker.
+- (void)addRootFolderURL:(NSURL *)url;
+
 @end
 
 NS_ASSUME_NONNULL_END

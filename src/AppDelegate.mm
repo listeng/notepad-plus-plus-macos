@@ -221,7 +221,7 @@
     _didFinishLaunching = YES;
     if (_pendingFilePaths.count > 0) {
         for (NSString *path in _pendingFilePaths) {
-            [self.mainWindowController openFileAtPath:path];
+            [self _openPathFromSystem:path inController:self.mainWindowController];
         }
         [_pendingFilePaths removeAllObjects];
     }
@@ -270,7 +270,7 @@
         }
 
         if (isDir && cli.openFoldersAsWorkspace) {
-            [mwc performSelector:@selector(showFolderAsWorkspace:) withObject:nil];
+            [mwc openFolderAsWorkspaceAtPath:path];
             continue;
         }
 
@@ -348,7 +348,7 @@
         return YES;
     }
     MainWindowController *mwc = [self _activeWindowController];
-    [mwc openFileAtPath:filename];
+    [self _openPathFromSystem:filename inController:mwc];
     return YES;
 }
 
@@ -360,9 +360,17 @@
     }
     MainWindowController *mwc = [self _activeWindowController];
     for (NSString *path in filenames) {
-        [mwc openFileAtPath:path];
+        [self _openPathFromSystem:path inController:mwc];
     }
     [sender replyToOpenOrPrint:NSApplicationDelegateReplySuccess];
+}
+
+- (void)_openPathFromSystem:(NSString *)path inController:(MainWindowController *)mwc {
+    BOOL isDir = NO;
+    if ([[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isDir] && isDir)
+        [mwc openFolderAsWorkspaceAtPath:path];
+    else
+        [mwc openFileAtPath:path];
 }
 
 /// Returns the window controller for the key window, or mainWindowController as fallback.

@@ -55,6 +55,7 @@ NSString *const kPrefEdgeMode            = @"edgeMode";
 NSString *const kPrefPaddingLeft         = @"paddingLeft";
 NSString *const kPrefPaddingRight        = @"paddingRight";
 NSString *const kPrefPanelKeepState      = @"panelKeepState";
+NSString *const kPrefFolderWorkspacePanelSide = @"folderWorkspacePanelSide";
 NSString *const kPrefFoldStyle           = @"foldStyle";
 NSString *const kPrefLineNumDynWidth     = @"lineNumDynWidth";
 NSString *const kPrefInSelThreshold      = @"inSelThreshold";
@@ -163,6 +164,7 @@ NSString *const kPrefStyleFontSize      = @"styleFontSize";
         kPrefPaddingLeft:          @0,
         kPrefPaddingRight:         @0,
         kPrefPanelKeepState:       @YES,
+        kPrefFolderWorkspacePanelSide: @1,
         kPrefFoldStyle:            @0,    // 0=box 1=circle 2=arrow 3=simple 4=none
         kPrefLineNumDynWidth:      @YES,
         kPrefInSelThreshold:       @1024,
@@ -1396,6 +1398,22 @@ static NSDictionary<NSString *, NSString *> *_langDisplayNames() {
         y -= 28;
     }
 
+    y -= 8;
+    NSTextField *sideLabel = [NSTextField labelWithString:[loc translate:@"Folder as Workspace panel side"]];
+    sideLabel.frame = NSMakeRect(20, y, 220, 20);
+    [v addSubview:sideLabel];
+
+    NSPopUpButton *sidePopup = [[NSPopUpButton alloc]
+        initWithFrame:NSMakeRect(250, y - 3, 120, 26) pullsDown:NO];
+    [sidePopup addItemsWithTitles:@[[loc translate:@"Left"], [loc translate:@"Right"]]];
+    NSInteger side = [ud integerForKey:kPrefFolderWorkspacePanelSide];
+    [sidePopup selectItemAtIndex:(side == 0) ? 0 : 1];
+    sidePopup.target = self;
+    sidePopup.action = @selector(prefChanged:);
+    sidePopup.tag = 1208;
+    [v addSubview:sidePopup];
+    y -= 36;
+
     // ── Toolbar icon size dropdown ─────────────────────────────────────────────
     // Restart-required (per design — toolbar metrics are cached on first use
     // via dispatch_once in MainWindowController). On change, we persist the
@@ -1538,6 +1556,7 @@ static NSDictionary<NSString *, NSString *> *_langDisplayNames() {
         case 1204: [ud setBool:[(NSButton *)sender state] == NSControlStateValueOn forKey:kPrefPanelKeepState]; break;
         case 1205: [ud setBool:[(NSButton *)sender state] == NSControlStateValueOn forKey:kPrefFuncListUseXML]; break;
         case 1206: [ud setBool:[(NSButton *)sender state] == NSControlStateValueOn forKey:kPrefPluginSplitViewRouting]; break;
+        case 1208: [ud setInteger:[(NSPopUpButton *)sender indexOfSelectedItem] forKey:kPrefFolderWorkspacePanelSide]; break;
         case 1207: {
             // Toolbar icon scale — restart required.
             static const double scales[6] = {0.50, 0.75, 0.90, 1.00, 1.25, 1.50};

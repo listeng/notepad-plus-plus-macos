@@ -9,6 +9,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Open a file (called by AppDelegate when the OS hands us a file to open).
 - (void)openFileAtPath:(NSString *)path;
 
+/// Open a folder in the Folder as Workspace side panel.
+- (void)openFolderAsWorkspaceAtPath:(NSString *)path;
+
 /// The active editor in the currently focused pane (for plugin access).
 - (nullable EditorView *)currentEditor;
 

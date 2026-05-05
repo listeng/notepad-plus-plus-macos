@@ -51,6 +51,7 @@
                 <string>public.text</string>
                 <string>public.source-code</string>
                 <string>public.plain-text</string>
+                <string>public.folder</string>
             </array>
         </dict>
     </array>
