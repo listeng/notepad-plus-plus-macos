@@ -403,6 +403,28 @@ Sci::Position Editor::PositionFromLineX(Sci::Line lineDoc, int x) {
 	return SPositionFromLineX(lineDoc, x).Position();
 }
 
+void Editor::SetThinRectangularRange(Sci::Line lineStart, Sci::Line lineEnd, int x) {
+	if (lineStart > lineEnd) {
+		std::swap(lineStart, lineEnd);
+	}
+	lineStart = std::clamp<Sci::Line>(lineStart, 0, pdoc->LinesTotal() - 1);
+	lineEnd = std::clamp<Sci::Line>(lineEnd, 0, pdoc->LinesTotal() - 1);
+	sel.Clear();
+	sel.selType = Selection::SelTypes::thin;
+	for (Sci::Line line = lineStart; line <= lineEnd; line++) {
+		SelectionRange range(SPositionFromLineX(line, x));
+		if (!FlagSet(virtualSpaceOptions, VirtualSpace::RectangularSelection)) {
+			range.ClearVirtualSpace();
+		}
+		if (line == lineStart) {
+			sel.SetSelection(range);
+		} else {
+			sel.AddSelectionWithoutTrim(range);
+		}
+	}
+	sel.Rectangular() = SelectionRange(sel.Range(sel.Count() - 1).caret, sel.Range(0).anchor);
+}
+
 Sci::Line Editor::LineFromLocation(Point pt) const noexcept {
 	return pcs->DocFromDisplay(static_cast<int>(pt.y) / vs.lineHeight + topLine);
 }
@@ -2462,8 +2484,64 @@ void Editor::DelCharBack(bool allowLineStartDeletion) {
 	RefreshStyleData();
 	if (!sel.IsRectangular())
 		FilterSelections();
-	if (sel.IsRectangular())
+	if (sel.IsRectangular()) {
 		allowLineStartDeletion = false;
+		if (sel.Empty() && (sel.Count() > 1)) {
+			std::vector<Sci::Position> lineStarts;
+			lineStarts.reserve(sel.Count());
+			for (size_t r = 0; r < sel.Count(); r++) {
+				if (sel.Range(r).caret.VirtualSpace()) {
+					lineStarts.clear();
+					break;
+				}
+				const Sci::Position caretPosition = sel.Range(r).caret.Position();
+				const Sci::Line lineCurrentPos = pdoc->SciLineFromPosition(caretPosition);
+				if ((lineCurrentPos <= 0) || (pdoc->LineStart(lineCurrentPos) != caretPosition)) {
+					lineStarts.clear();
+					break;
+				}
+				lineStarts.push_back(caretPosition);
+			}
+			if (!lineStarts.empty()) {
+				std::sort(lineStarts.begin(), lineStarts.end());
+				lineStarts.erase(std::unique(lineStarts.begin(), lineStarts.end()), lineStarts.end());
+				std::vector<std::pair<Sci::Position, Sci::Position>> deletionRanges;
+				deletionRanges.reserve(lineStarts.size());
+				UndoGroup ug(pdoc, lineStarts.size() > 1);
+				bool deletedLineEnd = false;
+				for (auto it = lineStarts.rbegin(); it != lineStarts.rend(); ++it) {
+					const Sci::Position lineStart = *it;
+					if (!RangeContainsProtected(lineStart - 1, lineStart)) {
+						const Sci::Position deleteStart = pdoc->IsCrLf(lineStart - 2) ? lineStart - 2 : lineStart - 1;
+						deletionRanges.emplace_back(deleteStart, lineStart - deleteStart);
+						pdoc->DelCharBack(lineStart);
+						deletedLineEnd = true;
+					}
+				}
+				if (!deletedLineEnd) {
+					return;
+				}
+				std::sort(deletionRanges.begin(), deletionRanges.end());
+				std::vector<Sci::Position> caretPositions;
+				caretPositions.reserve(deletionRanges.size());
+				Sci::Position deletedBefore = 0;
+				for (const auto &deletionRange : deletionRanges) {
+					caretPositions.push_back(deletionRange.first - deletedBefore);
+					deletedBefore += deletionRange.second;
+				}
+				std::sort(caretPositions.begin(), caretPositions.end());
+				sel.Clear();
+				sel.SetSelection(SelectionRange(caretPositions.front()));
+				for (size_t i = 1; i < caretPositions.size(); i++) {
+					sel.AddSelectionWithoutTrim(SelectionRange(caretPositions[i]));
+				}
+				sel.RemoveDuplicates();
+				ContainerNeedsUpdate(Update::Selection);
+				ShowCaretAtCurrentPosition();
+				return;
+			}
+		}
+	}
 	UndoGroup ug(pdoc, (sel.Count() > 1) || !sel.Empty());
 	if (sel.Empty()) {
 		for (size_t r=0; r<sel.Count(); r++) {
@@ -3385,6 +3463,24 @@ void Editor::CursorUpOrDown(int direction, Selection::SelTypes selt) {
 	if ((selt == Selection::SelTypes::none) && sel.MoveExtends()) {
 		selt = !sel.IsRectangular() ? Selection::SelTypes::stream : Selection::SelTypes::rectangle;
 	}
+	if ((selt == Selection::SelTypes::none) && sel.IsRectangular() && sel.Empty() &&
+			(sel.Count() > 1) && !sel.MoveExtends()) {
+		const Sci::Line lineAnchor = pdoc->SciLineFromPosition(sel.Rectangular().anchor.Position());
+		const Sci::Line lineCaret = pdoc->SciLineFromPosition(sel.Rectangular().caret.Position());
+		const Sci::Line lineStart = std::min(lineAnchor, lineCaret);
+		const Sci::Line lineEnd = std::max(lineAnchor, lineCaret);
+		if (((direction < 0) && (lineStart <= 0)) ||
+				((direction > 0) && (lineEnd + 1 >= pdoc->LinesTotal()))) {
+			return;
+		}
+		InvalidateWholeSelection();
+		const int xColumn = XFromPosition(sel.Rectangular().caret);
+		SetThinRectangularRange(lineStart + direction, lineEnd + direction, xColumn);
+		sel.RemoveDuplicates();
+		MovedCaret(sel.RangeMain().caret, SelectionPosition(Sci::invalidPosition), true, caretPolicies);
+		InvalidateWholeSelection();
+		return;
+	}
 	SelectionPosition caretToUse = sel.RangeMain().caret;
 	if (sel.IsRectangular()) {
 		if (selt ==  Selection::SelTypes::none) {
@@ -3727,6 +3823,36 @@ int Editor::HorizontalMove(Message iMessage) {
 
 	// Invalidate each of the current selections
 	InvalidateWholeSelection();
+
+	if (sel.IsRectangular() && sel.Empty() && (sel.Count() > 1) && !sel.MoveExtends()) {
+		const int xCurrent = XFromPosition(sel.Rectangular().caret);
+		int xNew = xCurrent;
+		switch (iMessage) {
+		case Message::CharLeft:
+			if (xCurrent > 0) {
+				const SelectionPosition caretLeft = MovePositionSoVisible(
+					PositionMove(iMessage, sel.Rectangular().caret), -1);
+				xNew = XFromPosition(caretLeft);
+			}
+			break;
+		case Message::CharRight: {
+				const SelectionPosition caretRight = MovePositionSoVisible(
+					PositionMove(iMessage, sel.Rectangular().caret), 1);
+				xNew = XFromPosition(caretRight);
+			}
+			break;
+		default:
+			break;
+		}
+		const Sci::Line lineAnchor = pdoc->SciLineFromPosition(sel.Rectangular().anchor.Position());
+		const Sci::Line lineCaret = pdoc->SciLineFromPosition(sel.Rectangular().caret.Position());
+		SetThinRectangularRange(lineAnchor, lineCaret, xNew);
+		sel.RemoveDuplicates();
+		MovedCaret(sel.RangeMain().caret, SelectionPosition(Sci::invalidPosition), true, caretPolicies);
+		InvalidateWholeSelection();
+		SetLastXChosen();
+		return 0;
+	}
 
 	if (IsRectExtend(iMessage, sel.IsRectangular() && sel.MoveExtends())) {
 		const SelectionRange rangeBase = sel.IsRectangular() ? sel.Rectangular() : sel.RangeMain();

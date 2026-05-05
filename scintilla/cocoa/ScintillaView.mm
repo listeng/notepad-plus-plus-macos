@@ -957,12 +957,12 @@ static NSCursor *cursorFromEnum(Window::Cursor cursor) {
 
 - (void) cut: (id) sender {
 #pragma unused(sender)
-	mOwner.backend->Cut();
+	[mOwner message: SCI_CUTALLOWLINE];
 }
 
 - (void) copy: (id) sender {
 #pragma unused(sender)
-	mOwner.backend->Copy();
+	[mOwner message: SCI_COPYALLOWLINE];
 }
 
 - (void) paste: (id) sender {
@@ -1004,7 +1004,9 @@ static NSCursor *cursorFromEnum(Window::Cursor cursor) {
 		return [self canUndo];
 	} else if (action==@selector(redo:)) {
 		return [self canRedo];
-	} else if (action==@selector(cut:) || action==@selector(copy:) || action==@selector(clear:)) {
+	} else if (action==@selector(cut:) || action==@selector(copy:)) {
+		return YES;
+	} else if (action==@selector(clear:)) {
 		return mOwner.backend->HasSelection();
 	} else if (action==@selector(paste:)) {
 		return mOwner.backend->CanPaste();
