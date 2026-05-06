@@ -400,7 +400,7 @@ static _FTPanelButton *_panelBtn(NSString *iconName, NSString *tip, id target, S
         [[NSFileManager defaultManager]
             contentsOfDirectoryAtURL:url
             includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLNameKey]
-            options:NSDirectoryEnumerationSkipsHiddenFiles
+            options:0
             error:nil] ?: @[];
     NSMutableArray<_FTItem *> *dirs  = [NSMutableArray array];
     NSMutableArray<_FTItem *> *files = [NSMutableArray array];
