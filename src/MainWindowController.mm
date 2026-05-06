@@ -2658,7 +2658,7 @@ static BOOL groupHasTrailingSep(NSString *ident) {
     NSMutableSet *activeBackups = [NSMutableSet set];
 
     NSMutableArray *tabs = [NSMutableArray array];
-    for (EditorView *ed in _tabManager.allEditors) {
+    for (EditorView *ed in _tabManager.regularEditors) {
         NSMutableDictionary *info = [NSMutableDictionary dictionary];
 
         if (ed.filePath) info[@"filePath"] = ed.filePath;
@@ -2736,7 +2736,7 @@ static BOOL groupHasTrailingSep(NSString *ident) {
 
     NSDictionary *session = @{
         @"tabs":          tabs,
-        @"selectedIndex": @(_tabManager.tabBar.selectedIndex)
+        @"selectedIndex": @(_tabManager.regularSelectedIndex)
     };
     [session writeToFile:nppSessionPath() atomically:YES];
 
@@ -2994,7 +2994,7 @@ static void removeMacroFromShortcutsXML(NSString *name) {
 
 - (void)saveSessionToPath:(NSString *)path {
     NSMutableArray *tabs = [NSMutableArray array];
-    for (EditorView *ed in _tabManager.allEditors) {
+    for (EditorView *ed in _tabManager.regularEditors) {
         if (!ed.filePath) continue;
         NSMutableDictionary *info = [NSMutableDictionary dictionary];
         info[@"filePath"] = ed.filePath;
@@ -3004,7 +3004,7 @@ static void removeMacroFromShortcutsXML(NSString *name) {
     }
     NSDictionary *session = @{
         @"tabs": tabs,
-        @"selectedIndex": @(_tabManager.tabBar.selectedIndex)
+        @"selectedIndex": @(_tabManager.regularSelectedIndex)
     };
     [session writeToFile:path atomically:YES];
 }
@@ -4299,15 +4299,17 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
     NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
     NSArray<TabManager *> *managers = @[_tabManager, _subTabManagerH, _subTabManagerV];
     for (NSInteger mi = 0; mi < 3; mi++) {
-        NSArray<EditorView *> *eds = managers[mi].allEditors;
+        NSArray<EditorView *> *eds = (mi == 0) ? managers[mi].regularEditors : managers[mi].allEditors;
         for (NSInteger ei = 0; ei < (NSInteger)eds.count; ei++) {
             EditorView *ed = eds[ei];
+            NSInteger tabIndex = [managers[mi].allEditors indexOfObject:ed];
+            if (tabIndex == NSNotFound) continue;
             [rows addObject:@{
                 @"name":     ed.displayName,
                 @"path":     ed.filePath ?: @"",
                 @"modified": @(ed.isModified),
                 @"mgr":      @(mi),
-                @"idx":      @(ei),
+                @"idx":      @(tabIndex),
             }];
         }
     }
@@ -4902,8 +4904,8 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
 
 #pragma mark - Edit: Read-Only / Selection
 
-- (void)toggleReadOnly:(id)sender          { [[self currentEditor] toggleReadOnly:sender]; }
-- (void)clearReadOnlyFlag:(id)sender       { [[self currentEditor] clearReadOnlyFlag:sender]; }
+- (void)toggleReadOnly:(id)sender          { if (![_activeTabManager isPreviewEditor:[self currentEditor]]) [[self currentEditor] toggleReadOnly:sender]; }
+- (void)clearReadOnlyFlag:(id)sender       { if (![_activeTabManager isPreviewEditor:[self currentEditor]]) [[self currentEditor] clearReadOnlyFlag:sender]; }
 - (void)goToMatchingBrace:(id)sender       { [[self currentEditor] goToMatchingBrace:sender]; }
 - (void)selectAndFindNext:(id)sender       { [[self currentEditor] selectAndFindNext:sender]; }
 - (void)selectAndFindPrevious:(id)sender   { [[self currentEditor] selectAndFindPrevious:sender]; }
@@ -5350,6 +5352,11 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
     [self openFileAtPath:url.path];
 }
 
+- (void)folderTreePanel:(FolderTreePanel *)panel previewFileAtURL:(NSURL *)url {
+    [_tabManager previewFileAtPath:url.path];
+    [self updateTitle];
+}
+
 - (void)folderTreePanelDidRequestClose:(FolderTreePanel *)panel {
     [self _setPanelVisible:_folderTreePanel title:@"Folder as Workspace" show:NO];
     [[NSUserDefaults standardUserDefaults] setBool:NO forKey:@"FolderTreePanelVisible"];
@@ -5369,7 +5376,7 @@ static NSArray<NSDictionary *> *convertRecordedToXmlFormat(NSArray<NSDictionary 
 // FindWindowDelegate
 - (NSArray<EditorView *> *)allOpenEditors {
     NSMutableArray *all = [NSMutableArray array];
-    for (EditorView *ed in _tabManager.allEditors) [all addObject:ed];
+    for (EditorView *ed in _tabManager.regularEditors) [all addObject:ed];
     if (_subTabManagerV)
         for (EditorView *ed in _subTabManagerV.allEditors) [all addObject:ed];
     if (_subTabManagerH)

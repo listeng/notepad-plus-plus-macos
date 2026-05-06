@@ -6,6 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @protocol FolderTreePanelDelegate <NSObject>
 - (void)folderTreePanel:(FolderTreePanel *)panel openFileAtURL:(NSURL *)url;
+- (void)folderTreePanel:(FolderTreePanel *)panel previewFileAtURL:(NSURL *)url;
 - (void)folderTreePanelDidRequestClose:(FolderTreePanel *)panel;
 /// Called when user selects "Find in Files" from the context menu.
 - (void)folderTreePanel:(FolderTreePanel *)panel findInFilesAtPath:(NSString *)path;

@@ -40,6 +40,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Returns the color identifier for the tab at index (-1 if none).
 - (NSInteger)tabColorAtIndex:(NSInteger)index;
 
+/// Mark or unmark a tab as the Folder Workspace preview tab.
+- (void)setPreview:(BOOL)preview atIndex:(NSInteger)index;
+
 /// When YES tabs wrap to multiple rows instead of scrolling horizontally.
 @property (nonatomic) BOOL wrapMode;
 

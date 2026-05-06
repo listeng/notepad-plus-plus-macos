@@ -1,5 +1,6 @@
 #import "FolderTreePanel.h"
 #import "NppLocalizer.h"
+#import "PreferencesWindowController.h"
 #import "StyleConfiguratorWindowController.h"
 #import <objc/runtime.h>
 #import "NppThemeManager.h"
@@ -541,6 +542,17 @@ static _FTPanelButton *_panelBtn(NSString *iconName, NSString *tip, id target, S
 - (void)_itemExpandedOrCollapsed:(NSNotification *)note {
     _FTItem *item = note.userInfo[@"NSObject"];
     if (item) [_outlineView reloadItem:item];
+}
+
+- (void)outlineViewSelectionDidChange:(NSNotification *)notification {
+    if (![[NSUserDefaults standardUserDefaults] boolForKey:kPrefFolderWorkspacePreview])
+        return;
+
+    NSInteger row = _outlineView.selectedRow;
+    if (row < 0) return;
+    _FTItem *ft = (_FTItem *)[_outlineView itemAtRow:row];
+    if (!ft || ft.isDirectory) return;
+    [_delegate folderTreePanel:self previewFileAtURL:ft.url];
 }
 
 // ── "Add Folder…" / "Remove All" actions ─────────────────────────────────────

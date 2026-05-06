@@ -81,7 +81,7 @@
 
 - (void)reloadData {
     NSInteger prevSel = _tableView.selectedRow;
-    _items = [_tabManager.allEditors copy];
+    _items = [_tabManager.regularEditors copy];
 
     NSInteger currentIdx = NSNotFound;
     EditorView *current = _tabManager.currentEditor;
@@ -137,7 +137,10 @@
 - (void)_rowClicked:(id)sender {
     NSInteger row = _tableView.clickedRow;
     if (row >= 0 && row < (NSInteger)_items.count) {
-        [_tabManager selectTabAtIndex:row];
+        EditorView *ed = _items[row];
+        NSInteger tabIndex = [_tabManager.allEditors indexOfObject:ed];
+        if (tabIndex != NSNotFound)
+            [_tabManager selectTabAtIndex:tabIndex];
     }
 }
 

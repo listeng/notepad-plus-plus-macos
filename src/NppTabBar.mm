@@ -129,6 +129,7 @@ static NSImage *toolbarIcon(NSString *name) {
 @property (nonatomic) BOOL isSelected;
 @property (nonatomic) BOOL isModified;
 @property (nonatomic) BOOL isPinned;
+@property (nonatomic) BOOL isPreview;
 @property (nonatomic) NSInteger colorId;  // -1 = default orange, 0–4 = color 1–5
 @property (nonatomic, weak) id target;
 @property (nonatomic) SEL selectAction;
@@ -176,7 +177,11 @@ static const CGFloat kPinSize = 11.0; // pin icon drawn at ~80% of original ~14p
     [tabPath closePath];
 
     // ── Fill ──────────────────────────────────────────────────────────────────
-    if (_isSelected) {
+    if (_isPreview) {
+        NSColor *previewFill = [NSColor colorWithRed:0x2F/255.0 green:0x80/255.0 blue:0xED/255.0 alpha:1.0];
+        [previewFill setFill];
+        [tabPath fill];
+    } else if (_isSelected) {
         [activeTabColor() setFill];
         [tabPath fill];
     } else {
@@ -218,7 +223,7 @@ static const CGFloat kPinSize = 11.0; // pin icon drawn at ~80% of original ~14p
     // ── Title ─────────────────────────────────────────────────────────────────
     NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
     ps.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    NSColor *textColor = _isSelected ? TM.tabText : TM.tabTextInactive;
+    NSColor *textColor = _isPreview ? NSColor.whiteColor : (_isSelected ? TM.tabText : TM.tabTextInactive);
     NSFont  *font      = _isSelected ? [NSFont systemFontOfSize:11 weight:NSFontWeightMedium]
                                      : [NSFont systemFontOfSize:11 weight:NSFontWeightRegular];
     NSDictionary *attrs = @{NSFontAttributeName: font,
@@ -536,6 +541,8 @@ static const CGFloat kPinSize = 11.0; // pin icon drawn at ~80% of original ~14p
     _items[a].tabIndex = a;
     _items[b].tabIndex = b;
     [self relayout];
+    [self setNeedsLayout:YES];
+    [self setNeedsDisplay:YES];
 }
 
 - (void)setTabColorAtIndex:(NSInteger)index colorId:(NSInteger)colorId {
@@ -547,6 +554,12 @@ static const CGFloat kPinSize = 11.0; // pin icon drawn at ~80% of original ~14p
 - (NSInteger)tabColorAtIndex:(NSInteger)index {
     if (index < 0 || index >= (NSInteger)_items.count) return -1;
     return _items[index].colorId;
+}
+
+- (void)setPreview:(BOOL)preview atIndex:(NSInteger)index {
+    if (index < 0 || index >= (NSInteger)_items.count) return;
+    _items[index].isPreview = preview;
+    [_items[index] setNeedsDisplay:YES];
 }
 
 #pragma mark - Tab item callbacks

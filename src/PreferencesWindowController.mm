@@ -56,6 +56,7 @@ NSString *const kPrefPaddingLeft         = @"paddingLeft";
 NSString *const kPrefPaddingRight        = @"paddingRight";
 NSString *const kPrefPanelKeepState      = @"panelKeepState";
 NSString *const kPrefFolderWorkspacePanelSide = @"folderWorkspacePanelSide";
+NSString *const kPrefFolderWorkspacePreview = @"folderWorkspacePreview";
 NSString *const kPrefFoldStyle           = @"foldStyle";
 NSString *const kPrefLineNumDynWidth     = @"lineNumDynWidth";
 NSString *const kPrefInSelThreshold      = @"inSelThreshold";
@@ -165,6 +166,7 @@ NSString *const kPrefStyleFontSize      = @"styleFontSize";
         kPrefPaddingRight:         @0,
         kPrefPanelKeepState:       @YES,
         kPrefFolderWorkspacePanelSide: @1,
+        kPrefFolderWorkspacePreview: @YES,
         kPrefFoldStyle:            @0,    // 0=box 1=circle 2=arrow 3=simple 4=none
         kPrefLineNumDynWidth:      @YES,
         kPrefInSelThreshold:       @1024,
@@ -255,6 +257,7 @@ NSString *const kPrefStyleFontSize      = @"styleFontSize";
         kPrefEncoding:           @0,
         kPrefAutoBackup:         @YES,
         kPrefBackupInterval:     @60,
+        kPrefFolderWorkspacePreview: @YES,
     }];
 }
 
@@ -1388,6 +1391,7 @@ static NSDictionary<NSString *, NSString *> *_langDisplayNames() {
         @[[loc translate:@"Remember panel visibility across sessions"], @1204, kPrefPanelKeepState],
         @[[loc translate:@"Use XML-based function list parsers"],      @1205, kPrefFuncListUseXML],
         @[@"Route plugin messages to split view editors",            @1206, kPrefPluginSplitViewRouting],
+        @[[loc translate:@"Preview files on single-click in Folder as Workspace"], @1209, kPrefFolderWorkspacePreview],
     ];
     for (NSArray *def in checks) {
         NSButton *chk = [NSButton checkboxWithTitle:def[0] target:self action:@selector(prefChanged:)];
@@ -1557,6 +1561,7 @@ static NSDictionary<NSString *, NSString *> *_langDisplayNames() {
         case 1205: [ud setBool:[(NSButton *)sender state] == NSControlStateValueOn forKey:kPrefFuncListUseXML]; break;
         case 1206: [ud setBool:[(NSButton *)sender state] == NSControlStateValueOn forKey:kPrefPluginSplitViewRouting]; break;
         case 1208: [ud setInteger:[(NSPopUpButton *)sender indexOfSelectedItem] forKey:kPrefFolderWorkspacePanelSide]; break;
+        case 1209: [ud setBool:[(NSButton *)sender state] == NSControlStateValueOn forKey:kPrefFolderWorkspacePreview]; break;
         case 1207: {
             // Toolbar icon scale — restart required.
             static const double scales[6] = {0.50, 0.75, 0.90, 1.00, 1.25, 1.50};

@@ -24,6 +24,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) NSView   *contentView;  // container for editor views
 @property (nonatomic, readonly, nullable) EditorView *currentEditor;
 @property (nonatomic, readonly) NSArray<EditorView *> *allEditors;
+@property (nonatomic, readonly) NSArray<EditorView *> *regularEditors;
+@property (nonatomic, readonly) NSInteger regularSelectedIndex;
 
 - (instancetype)init;
 
@@ -32,6 +34,13 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Open a file in a new tab (or focus existing tab if already open).
 - (nullable EditorView *)openFileAtPath:(NSString *)path;
+
+/// Preview a file in a reusable, read-only tab. If the file is already open
+/// as a regular tab, focuses that tab instead.
+- (nullable EditorView *)previewFileAtPath:(NSString *)path;
+
+/// Returns YES when the editor is the reusable preview tab.
+- (BOOL)isPreviewEditor:(EditorView *)editor;
 
 /// Close the currently active tab.
 - (void)closeCurrentTab;

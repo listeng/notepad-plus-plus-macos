@@ -53,6 +53,7 @@
     NSView                     *_contentView;
     NSMutableArray<EditorView *> *_editors;
     NSInteger                   _selectedIndex;
+    EditorView                 *_previewEditor;
 }
 
 - (instancetype)init {
@@ -92,9 +93,15 @@
 - (nullable EditorView *)openFileAtPath:(NSString *)path {
     // Focus existing tab if already open
     for (NSInteger i = 0; i < (NSInteger)_editors.count; i++) {
-        if ([_editors[i].filePath isEqualToString:path]) {
+        EditorView *existing = _editors[i];
+        if ([existing.filePath isEqualToString:path]) {
+            if (existing == _previewEditor) {
+                _previewEditor = nil;
+                [existing.scintillaView message:SCI_SETREADONLY wParam:0 lParam:0];
+                [_tabBar setPreview:NO atIndex:i];
+            }
             [self activateTabAtIndex:i];
-            return _editors[i];
+            return existing;
         }
     }
 
@@ -108,6 +115,44 @@
     }
 
     [self insertEditor:editor title:editor.displayName modified:NO];
+    return editor;
+}
+
+- (nullable EditorView *)previewFileAtPath:(NSString *)path {
+    for (NSInteger i = 0; i < (NSInteger)_editors.count; i++) {
+        EditorView *existing = _editors[i];
+        if (existing != _previewEditor && [existing.filePath isEqualToString:path]) {
+            [self activateTabAtIndex:i];
+            return existing;
+        }
+    }
+
+    EditorView *editor = _previewEditor;
+    if (!editor) {
+        editor = [[EditorView alloc] initWithFrame:_contentView.bounds];
+        editor.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        _previewEditor = editor;
+        [_editors addObject:editor];
+        [_contentView addSubview:editor];
+        [_tabBar addTabWithTitle:@"" modified:NO];
+    } else {
+        [editor.scintillaView message:SCI_SETREADONLY wParam:0 lParam:0];
+    }
+
+    NSError *error = nil;
+    if (![editor loadFileAtPath:path error:&error]) {
+        if (editor == _previewEditor) [self removeEditor:editor];
+        [[NSAlert alertWithError:error] runModal];
+        return nil;
+    }
+
+    [editor.scintillaView message:SCI_SETREADONLY wParam:1 lParam:0];
+    NSInteger idx = [_editors indexOfObject:editor];
+    if (idx != NSNotFound) {
+        [_tabBar setTitle:editor.displayName modified:NO atIndex:idx];
+        [_tabBar setPreview:YES atIndex:idx];
+    }
+    [self activateTabAtIndex:(NSInteger)idx];
     return editor;
 }
 
@@ -209,6 +254,24 @@
 
 - (NSArray<EditorView *> *)allEditors { return [_editors copy]; }
 
+- (NSArray<EditorView *> *)regularEditors {
+    NSMutableArray<EditorView *> *regular = [NSMutableArray array];
+    for (EditorView *ed in _editors)
+        if (ed != _previewEditor) [regular addObject:ed];
+    return regular;
+}
+
+- (BOOL)isPreviewEditor:(EditorView *)editor {
+    return editor && editor == _previewEditor;
+}
+
+- (NSInteger)regularSelectedIndex {
+    EditorView *current = self.currentEditor;
+    if (!current || current == _previewEditor) return 0;
+    NSInteger idx = [self.regularEditors indexOfObject:current];
+    return idx == NSNotFound ? 0 : idx;
+}
+
 #pragma mark - Private
 
 - (void)insertEditor:(EditorView *)editor title:(NSString *)title modified:(BOOL)modified {
@@ -239,6 +302,7 @@
 - (void)removeEditor:(EditorView *)editor {
     NSInteger idx = [_editors indexOfObject:editor];
     if (idx == NSNotFound) return;
+    if (editor == _previewEditor) _previewEditor = nil;
 
     // Unregister file presenter so the EditorView can be deallocated.
     // (NSFileCoordinator holds a strong ref to registered presenters.)
