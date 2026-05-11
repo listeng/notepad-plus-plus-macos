@@ -79,6 +79,7 @@ static const CGFloat kHiddenHeight     =  0.0;
     _findField = [NSTextField textFieldWithString:@""];
     _findField.placeholderString = @"Search…";
     _findField.translatesAutoresizingMaskIntoConstraints = NO;
+    _findField.delegate = (id<NSTextFieldDelegate>)self;
     (void)[[_findField cell] setScrollable:YES];
 
     _matchCaseBtn = [self makeCheckbox:@"Match Case" action:@selector(optionChanged:)];
@@ -133,6 +134,7 @@ static const CGFloat kHiddenHeight     =  0.0;
     _replaceField = [NSTextField textFieldWithString:@""];
     _replaceField.placeholderString = @"Replace with…";
     _replaceField.translatesAutoresizingMaskIntoConstraints = NO;
+    _replaceField.delegate = (id<NSTextFieldDelegate>)self;
     (void)[[_replaceField cell] setScrollable:YES];
     [_replaceRow addSubview:_replaceField];
 

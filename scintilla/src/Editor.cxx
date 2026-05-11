@@ -2277,6 +2277,10 @@ void Editor::InsertPasteShape(const char *text, Sci::Position len, PasteShape sh
 void Editor::ClearSelection(bool retainMultipleSelections) {
 	if (!sel.IsRectangular() && !retainMultipleSelections)
 		FilterSelections();
+	if (!sel.Empty()) {
+		InvalidateSelection(SelectionRange(sel.RangeMain().Start()),
+			(sel.Count() > 1) || sel.IsRectangular());
+	}
 	UndoGroup ug(pdoc);
 	for (size_t r=0; r<sel.Count(); r++) {
 		if (!sel.Range(r).Empty()) {
@@ -2286,6 +2290,10 @@ void Editor::ClearSelection(bool retainMultipleSelections) {
 				sel.Range(r) = SelectionRange(sel.Range(r).Start());
 			}
 		}
+	}
+	if ((sel.Count() == 1) && !sel.IsRectangular() && sel.RangeMain().Empty()) {
+		SetEmptySelection(sel.MainCaret());
+		return;
 	}
 	ThinRectangularRange();
 	sel.RemoveDuplicates();
@@ -4149,10 +4157,9 @@ int Editor::KeyCommand(Message iMessage) {
 	case Message::Cancel:            	// Cancel any modes - handled in subclass
 		// Also unselect text
 		CancelModes();
-		if ((sel.Count() > 1) && !sel.IsRectangular()) {
-			// Drop additional selections
+		if (!sel.Empty() || (sel.Count() > 1) || sel.IsRectangular()) {
 			InvalidateWholeSelection();
-			sel.DropAdditionalRanges();
+			SetEmptySelection(sel.MainCaret());
 		}
 		break;
 	case Message::DeleteBack:
@@ -4271,6 +4278,17 @@ int Editor::KeyDefault(Keys, KeyMod) {
 
 int Editor::KeyDownWithModifiers(Keys key, KeyMod modifiers, bool *consumed) {
 	DwellEnd(false);
+	if (HaveMouseCapture()) {
+		ChangeMouseCapture(false);
+	}
+	posDrag = SelectionPosition(Sci::invalidPosition);
+	posDrop = SelectionPosition(Sci::invalidPosition);
+	if (sel.Tentative()) {
+		sel.CommitTentative();
+	}
+	inDragDrop = DragDrop::none;
+	drag.Clear();
+	selectionUnit = TextUnit::character;
 	const Message msg = kmap.Find(key, modifiers);
 	if (msg != static_cast<Message>(0)) {
 		if (consumed)

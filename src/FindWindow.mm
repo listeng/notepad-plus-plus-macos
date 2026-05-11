@@ -381,6 +381,10 @@ static void _placeChk(NSView *parent, NSButton *chk, CGFloat x, CGFloat y) {
     _filtersCombo = _mkCombo();
     _filtersCombo.stringValue = @"*.*";
     _directoryCombo = _mkCombo();
+    _findCombo.delegate = self;
+    _replaceCombo.delegate = self;
+    _filtersCombo.delegate = self;
+    _directoryCombo.delegate = self;
 
     // ── Build each tab ───────────────────────────────────────────────────
     [self _buildFindTab];
@@ -1163,6 +1167,39 @@ static CGFloat _fromTop(NSView *container, CGFloat topOffset, CGFloat height) {
 }
 
 #pragma mark - Keyboard
+
+- (BOOL)control:(NSControl *)control textView:(NSTextView *)textView
+    doCommandBySelector:(SEL)cmd {
+    if (cmd == @selector(insertNewline:)) {
+        if (control == _findCombo) {
+            if ((_currentTab == FindWindowTabFind) || (_currentTab == FindWindowTabReplace)) {
+                [self _findNext:nil];
+            } else if (_currentTab == FindWindowTabMark) {
+                [self _markAll:nil];
+            } else if (_currentTab == FindWindowTabFindInFiles) {
+                [self _findInFiles:nil];
+            } else if (_currentTab == FindWindowTabFindInProjects) {
+                [self _findInProjects:nil];
+            }
+            return YES;
+        }
+        if (control == _replaceCombo) {
+            if (_currentTab == FindWindowTabReplace) {
+                [self _replace:nil];
+            } else if (_currentTab == FindWindowTabFindInFiles) {
+                [self _replaceInFiles:nil];
+            } else if (_currentTab == FindWindowTabFindInProjects) {
+                [self _replaceInProjects:nil];
+            }
+            return YES;
+        }
+    }
+    if (cmd == @selector(cancelOperation:)) {
+        [self _close:nil];
+        return YES;
+    }
+    return NO;
+}
 
 - (void)keyDown:(NSEvent *)event {
     unichar ch = event.characters.length > 0 ? [event.characters characterAtIndex:0] : 0;
